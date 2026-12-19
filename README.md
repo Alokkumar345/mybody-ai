@@ -117,7 +117,9 @@ npm --prefix frontend run build
 
 ---
 
-## PostgreSQL Production Notes
+## Deployment & PostgreSQL Production Notes
+
+- **Deployed Backend API (Render):** `https://mybody-ai1.onrender.com/api` (health check: `https://mybody-ai1.onrender.com/api/health`, docs: `https://mybody-ai1.onrender.com/docs`)
 
 To run with PostgreSQL instead of SQLite:
 1. Set `DATABASE_URL=postgresql://user:password@host:5432/mybody_ai` in your environment.
