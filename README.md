@@ -133,5 +133,3 @@ To run with PostgreSQL instead of SQLite:
 - Missing micronutrients are stored as `NULL` and flagged as **Incomplete Data** — they are never fabricated.
 - BMI is displayed strictly as a general screening ratio with an explicit disclaimer.
 - MyBody AI does not diagnose medical conditions, prescribe medication, or automatically recommend supplements. Consult a qualified doctor or registered dietitian for personalized medical advice or blood-test-guided supplementation.
-#   m y b o d y - a i  
- 
