@@ -1,0 +1,688 @@
+"""Reference Indian food composition data (clearly marked as reference/estimated values),
+default exercise library, default habits, and default reminders.
+
+Nutrient keys are per 100g edible portion. `None` indicates missing/unverified data —
+MyBody AI never fabricates missing micronutrient values.
+Values are compiled as approximate reference figures inspired by IFCT 2017 & USDA FoodData Central.
+"""
+
+from sqlalchemy.orm import Session
+
+from .calculations import NUTRIENT_META, NUTRIENT_ORDER
+from .models import Exercise, Food, FoodNutrient, Habit, Reminder
+
+
+# All foods marked is_demo_seed=True so users see clear transparency labels.
+INDIAN_FOOD_SEED = [
+    {
+        "name": "Chapati (Whole Wheat Roti)",
+        "aliases": "roti, phulka, wheat flatbread",
+        "category": "Grains & Breads",
+        "source": "IFCT 2017 / Reference estimate (plain, no ghee)",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 40.0,
+        "piece_label": "1 medium chapati (~40g)",
+        "nutrients": {
+            "calories": 297, "protein": 9.8, "carbs": 56.0, "fat": 3.7, "fibre": 9.0,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0.9, "vitamin_k": 1.8, "calcium": 34, "iron": 3.6,
+            "magnesium": 120, "zinc": 2.4, "folate": 34, "potassium": 310,
+        },
+    },
+    {
+        "name": "Paneer (Indian Cottage Cheese)",
+        "aliases": "cottage cheese, chenna, panir",
+        "category": "Dairy",
+        "source": "IFCT 2017 / USDA reference estimate (full-fat)",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_piece": 30.0,
+        "piece_label": "1 medium cube (~30g)",
+        "nutrients": {
+            "calories": 265, "protein": 18.3, "carbs": 1.2, "fat": 20.8, "fibre": 0,
+            "vitamin_a": 195, "vitamin_b12": 0.8, "vitamin_c": 0, "vitamin_d": 0.3,
+            "vitamin_e": 0.3, "vitamin_k": 1.2, "calcium": 480, "iron": 0.2,
+            "magnesium": 18, "zinc": 2.6, "folate": 12, "potassium": 95,
+        },
+    },
+    {
+        "name": "Dal (Cooked Toor / Yellow Lentil)",
+        "aliases": "toor dal, arhar dal, yellow dal, lentil soup",
+        "category": "Pulses & Legumes",
+        "source": "IFCT 2017 home-cooked reference estimate (moderate tadka)",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 200.0,
+        "bowl_label": "1 medium katori/bowl (~200g)",
+        "nutrients": {
+            "calories": 104, "protein": 6.2, "carbs": 15.8, "fat": 1.8, "fibre": 4.2,
+            "vitamin_a": 12, "vitamin_b12": 0, "vitamin_c": 2.0, "vitamin_d": 0,
+            "vitamin_e": 0.4, "vitamin_k": 6.5, "calcium": 24, "iron": 1.7,
+            "magnesium": 32, "zinc": 0.9, "folate": 78, "potassium": 260,
+        },
+    },
+    {
+        "name": "Toned Milk (Cow/Buffalo)",
+        "aliases": "doodh, milk, toned doodh",
+        "category": "Dairy",
+        "source": "IFCT 2017 / NDDB reference estimate (3% fat)",
+        "data_status": "reference",
+        "default_serving_unit": "ml",
+        "grams_per_ml": 1.03,
+        "bowl_label": "1 glass (~250 ml)",
+        "grams_per_bowl": 257.5,
+        "nutrients": {
+            "calories": 58, "protein": 3.0, "carbs": 4.7, "fat": 3.0, "fibre": 0,
+            "vitamin_a": 46, "vitamin_b12": 0.45, "vitamin_c": 0.5, "vitamin_d": 0.1,
+            "vitamin_e": 0.06, "vitamin_k": 0.2, "calcium": 120, "iron": 0.05,
+            "magnesium": 11, "zinc": 0.4, "folate": 5, "potassium": 150,
+        },
+    },
+    {
+        "name": "Boiled Egg (Whole)",
+        "aliases": "egg, anda, boiled anda",
+        "category": "Eggs & Poultry",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 50.0,
+        "piece_label": "1 large egg (~50g)",
+        "nutrients": {
+            "calories": 155, "protein": 12.6, "carbs": 1.1, "fat": 10.6, "fibre": 0,
+            "vitamin_a": 149, "vitamin_b12": 1.11, "vitamin_c": 0, "vitamin_d": 2.2,
+            "vitamin_e": 1.03, "vitamin_k": 0.3, "calcium": 50, "iron": 1.19,
+            "magnesium": 10, "zinc": 1.05, "folate": 44, "potassium": 126,
+        },
+    },
+    {
+        "name": "Egg White (Boiled)",
+        "aliases": "egg white, safedi",
+        "category": "Eggs & Poultry",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 33.0,
+        "piece_label": "1 large egg white (~33g)",
+        "nutrients": {
+            "calories": 52, "protein": 10.9, "carbs": 0.7, "fat": 0.2, "fibre": 0,
+            "vitamin_a": 0, "vitamin_b12": 0.09, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0, "vitamin_k": 0, "calcium": 7, "iron": 0.08,
+            "magnesium": 11, "zinc": 0.03, "folate": 4, "potassium": 163,
+        },
+    },
+    {
+        "name": "Banana (Ripe)",
+        "aliases": "kela, banana",
+        "category": "Fruits",
+        "source": "USDA / IFCT 2017 reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 118.0,
+        "piece_label": "1 medium banana (~118g)",
+        "nutrients": {
+            "calories": 89, "protein": 1.1, "carbs": 22.8, "fat": 0.3, "fibre": 2.6,
+            "vitamin_a": 3, "vitamin_b12": 0, "vitamin_c": 8.7, "vitamin_d": 0,
+            "vitamin_e": 0.1, "vitamin_k": 0.5, "calcium": 5, "iron": 0.26,
+            "magnesium": 27, "zinc": 0.15, "folate": 20, "potassium": 358,
+        },
+    },
+    {
+        "name": "Steamed White Rice (Cooked)",
+        "aliases": "rice, chawal, steamed rice, basmati",
+        "category": "Grains & Breads",
+        "source": "USDA / IFCT 2017 reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 150.0,
+        "bowl_label": "1 medium bowl (~150g)",
+        "nutrients": {
+            "calories": 130, "protein": 2.7, "carbs": 28.2, "fat": 0.3, "fibre": 0.4,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0.04, "vitamin_k": 0, "calcium": 10, "iron": 0.2,
+            "magnesium": 12, "zinc": 0.49, "folate": 3, "potassium": 35,
+        },
+    },
+    {
+        "name": "Brown Rice (Cooked)",
+        "aliases": "brown chawal, whole grain rice",
+        "category": "Grains & Breads",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 150.0,
+        "bowl_label": "1 medium bowl (~150g)",
+        "nutrients": {
+            "calories": 123, "protein": 2.7, "carbs": 25.6, "fat": 1.0, "fibre": 1.6,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0.09, "vitamin_k": 0.2, "calcium": 3, "iron": 0.56,
+            "magnesium": 39, "zinc": 0.71, "folate": 9, "potassium": 86,
+        },
+    },
+    {
+        "name": "Curd / Dahi (Plain, Toned Milk)",
+        "aliases": "dahi, yogurt, curd",
+        "category": "Dairy",
+        "source": "IFCT 2017 / Reference estimate",
+        "data_status": "reference",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 150.0,
+        "bowl_label": "1 katori (~150g)",
+        "nutrients": {
+            "calories": 60, "protein": 3.5, "carbs": 4.7, "fat": 3.0, "fibre": 0,
+            "vitamin_a": 27, "vitamin_b12": 0.37, "vitamin_c": 0.5, "vitamin_d": 0.05,
+            "vitamin_e": 0.06, "vitamin_k": 0.2, "calcium": 149, "iron": 0.1,
+            "magnesium": 12, "zinc": 0.6, "folate": 7, "potassium": 155,
+        },
+    },
+    {
+        "name": "Rolled Oats (Dry)",
+        "aliases": "oats, oatmeal",
+        "category": "Grains & Breads",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 50.0,
+        "bowl_label": "1 dry serving bowl (~50g)",
+        "nutrients": {
+            "calories": 389, "protein": 16.9, "carbs": 66.3, "fat": 6.9, "fibre": 10.6,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0.42, "vitamin_k": 2.0, "calcium": 54, "iron": 4.72,
+            "magnesium": 177, "zinc": 3.97, "folate": 56, "potassium": 429,
+        },
+    },
+    {
+        "name": "Soya Chunks (Dry, Nutrela-style)",
+        "aliases": "soy chunks, soya bari, tvp",
+        "category": "Pulses & Legumes",
+        "source": "IFCT / USDA reference estimate (raw dry weight)",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 50.0,
+        "bowl_label": "1 bowl dry (~50g)",
+        "nutrients": {
+            "calories": 345, "protein": 52.0, "carbs": 33.0, "fat": 0.5, "fibre": 13.0,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": None, "vitamin_k": None, "calcium": 350, "iron": 20.0,
+            "magnesium": 220, "zinc": 4.5, "folate": 300, "potassium": 1800,
+        },
+    },
+    {
+        "name": "Roasted Chana (Black Chickpeas)",
+        "aliases": "bhuna chana, roasted chickpeas",
+        "category": "Snacks & Nuts",
+        "source": "IFCT 2017 reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 50.0,
+        "bowl_label": "1 handful/katori (~50g)",
+        "nutrients": {
+            "calories": 369, "protein": 19.0, "carbs": 58.0, "fat": 5.3, "fibre": 14.0,
+            "vitamin_a": 10, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 0.8, "vitamin_k": None, "calcium": 105, "iron": 6.2,
+            "magnesium": 115, "zinc": 3.0, "folate": 172, "potassium": 700,
+        },
+    },
+    {
+        "name": "Rajma Curry (Cooked Red Kidney Beans)",
+        "aliases": "rajma, kidney beans curry",
+        "category": "Pulses & Legumes",
+        "source": "IFCT / Home-cooked estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 200.0,
+        "bowl_label": "1 bowl (~200g)",
+        "nutrients": {
+            "calories": 127, "protein": 6.9, "carbs": 18.2, "fat": 2.9, "fibre": 5.8,
+            "vitamin_a": 15, "vitamin_b12": 0, "vitamin_c": 3.2, "vitamin_d": 0,
+            "vitamin_e": 0.3, "vitamin_k": 8.0, "calcium": 35, "iron": 2.2,
+            "magnesium": 38, "zinc": 0.9, "folate": 95, "potassium": 320,
+        },
+    },
+    {
+        "name": "Chana Masala (Cooked Chickpea Curry)",
+        "aliases": "chole, kabuli chana",
+        "category": "Pulses & Legumes",
+        "source": "IFCT / Home-cooked estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 200.0,
+        "bowl_label": "1 bowl (~200g)",
+        "nutrients": {
+            "calories": 146, "protein": 6.8, "carbs": 21.0, "fat": 3.9, "fibre": 6.1,
+            "vitamin_a": 20, "vitamin_b12": 0, "vitamin_c": 5.5, "vitamin_d": 0,
+            "vitamin_e": 0.6, "vitamin_k": 6.0, "calcium": 42, "iron": 2.4,
+            "magnesium": 40, "zinc": 1.1, "folate": 110, "potassium": 270,
+        },
+    },
+    {
+        "name": "Sprouted Moong (Steamed/Raw)",
+        "aliases": "moong sprouts, green gram sprouts",
+        "category": "Pulses & Legumes",
+        "source": "IFCT 2017 / USDA reference",
+        "data_status": "reference",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 100.0,
+        "bowl_label": "1 bowl (~100g)",
+        "nutrients": {
+            "calories": 30, "protein": 3.0, "carbs": 5.9, "fat": 0.2, "fibre": 1.8,
+            "vitamin_a": 1, "vitamin_b12": 0, "vitamin_c": 13.2, "vitamin_d": 0,
+            "vitamin_e": 0.1, "vitamin_k": 33.0, "calcium": 13, "iron": 0.91,
+            "magnesium": 21, "zinc": 0.41, "folate": 61, "potassium": 149,
+        },
+    },
+    {
+        "name": "Chicken Breast (Cooked, Skinless)",
+        "aliases": "chicken, murgh breast, grilled chicken",
+        "category": "Eggs & Poultry",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_piece": 120.0,
+        "piece_label": "1 medium breast fillet (~120g)",
+        "nutrients": {
+            "calories": 165, "protein": 31.0, "carbs": 0, "fat": 3.6, "fibre": 0,
+            "vitamin_a": 6, "vitamin_b12": 0.34, "vitamin_c": 0, "vitamin_d": 0.1,
+            "vitamin_e": 0.27, "vitamin_k": 0.3, "calcium": 15, "iron": 1.04,
+            "magnesium": 29, "zinc": 1.0, "folate": 4, "potassium": 256,
+        },
+    },
+    {
+        "name": "Poha (Cooked Flattened Rice)",
+        "aliases": "kanda poha, flattened rice breakfast",
+        "category": "Breakfast & South Indian",
+        "source": "Home-cooked Indian reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 180.0,
+        "bowl_label": "1 plate/bowl (~180g)",
+        "nutrients": {
+            "calories": 130, "protein": 2.6, "carbs": 23.0, "fat": 3.2, "fibre": 1.8,
+            "vitamin_a": 10, "vitamin_b12": 0, "vitamin_c": 4.0, "vitamin_d": 0,
+            "vitamin_e": 0.5, "vitamin_k": None, "calcium": 12, "iron": 2.8,
+            "magnesium": 22, "zinc": 0.5, "folate": 14, "potassium": 110,
+        },
+    },
+    {
+        "name": "Idli (Steamed Rice-Lentil Cake)",
+        "aliases": "idli, steamed idli",
+        "category": "Breakfast & South Indian",
+        "source": "IFCT / Reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 50.0,
+        "piece_label": "1 medium idli (~50g)",
+        "nutrients": {
+            "calories": 128, "protein": 3.9, "carbs": 26.0, "fat": 0.6, "fibre": 1.5,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": None, "vitamin_k": None, "calcium": 18, "iron": 0.9,
+            "magnesium": 18, "zinc": 0.4, "folate": 24, "potassium": 72,
+        },
+    },
+    {
+        "name": "Palak / Spinach (Cooked)",
+        "aliases": "spinach, palak sabzi, greens",
+        "category": "Vegetables",
+        "source": "USDA / IFCT 2017 reference (lightly cooked)",
+        "data_status": "reference",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 150.0,
+        "bowl_label": "1 bowl cooked (~150g)",
+        "nutrients": {
+            "calories": 23, "protein": 3.0, "carbs": 3.8, "fat": 0.3, "fibre": 2.4,
+            "vitamin_a": 524, "vitamin_b12": 0, "vitamin_c": 9.8, "vitamin_d": 0,
+            "vitamin_e": 2.08, "vitamin_k": 494.0, "calcium": 136, "iron": 3.57,
+            "magnesium": 87, "zinc": 0.76, "folate": 146, "potassium": 466,
+        },
+    },
+    {
+        "name": "Mixed Vegetable Sabzi",
+        "aliases": "mix veg, sabzi, seasonal vegetables",
+        "category": "Vegetables",
+        "source": "Home-cooked Indian estimate (varies by vegetables & oil)",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 150.0,
+        "bowl_label": "1 bowl (~150g)",
+        "nutrients": {
+            "calories": 85, "protein": 2.2, "carbs": 10.5, "fat": 3.8, "fibre": 3.2,
+            "vitamin_a": 140, "vitamin_b12": 0, "vitamin_c": 18.0, "vitamin_d": 0,
+            "vitamin_e": 0.8, "vitamin_k": 22.0, "calcium": 32, "iron": 1.1,
+            "magnesium": 24, "zinc": 0.4, "folate": 32, "potassium": 240,
+        },
+    },
+    {
+        "name": "Peanuts (Roasted, Unsalted)",
+        "aliases": "moongfali, groundnut, peanuts",
+        "category": "Snacks & Nuts",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_bowl": 30.0,
+        "bowl_label": "1 small handful (~30g)",
+        "nutrients": {
+            "calories": 585, "protein": 23.7, "carbs": 21.5, "fat": 49.7, "fibre": 8.0,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 4.93, "vitamin_k": 0, "calcium": 54, "iron": 2.26,
+            "magnesium": 176, "zinc": 3.31, "folate": 145, "potassium": 658,
+        },
+    },
+    {
+        "name": "Almonds (Raw)",
+        "aliases": "badam, almonds",
+        "category": "Snacks & Nuts",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 1.2,
+        "piece_label": "1 almond (~1.2g)",
+        "nutrients": {
+            "calories": 579, "protein": 21.2, "carbs": 21.6, "fat": 49.9, "fibre": 12.5,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 25.63, "vitamin_k": 0, "calcium": 269, "iron": 3.71,
+            "magnesium": 270, "zinc": 3.12, "folate": 44, "potassium": 733,
+        },
+    },
+    {
+        "name": "Peanut Butter (Natural Unsweetened)",
+        "aliases": "pb, peanut spread",
+        "category": "Snacks & Nuts",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_piece": 16.0,
+        "piece_label": "1 tbsp (~16g)",
+        "nutrients": {
+            "calories": 588, "protein": 25.1, "carbs": 20.0, "fat": 50.4, "fibre": 6.0,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 9.1, "vitamin_k": 0.3, "calcium": 43, "iron": 1.9,
+            "magnesium": 154, "zinc": 2.9, "folate": 74, "potassium": 649,
+        },
+    },
+    {
+        "name": "Apple (With Skin)",
+        "aliases": "seb, apple",
+        "category": "Fruits",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 182.0,
+        "piece_label": "1 medium apple (~182g)",
+        "nutrients": {
+            "calories": 52, "protein": 0.3, "carbs": 13.8, "fat": 0.2, "fibre": 2.4,
+            "vitamin_a": 3, "vitamin_b12": 0, "vitamin_c": 4.6, "vitamin_d": 0,
+            "vitamin_e": 0.18, "vitamin_k": 2.2, "calcium": 6, "iron": 0.12,
+            "magnesium": 5, "zinc": 0.04, "folate": 3, "potassium": 107,
+        },
+    },
+    {
+        "name": "Guava (Amrood)",
+        "aliases": "amrood, peru, guava",
+        "category": "Fruits",
+        "source": "USDA / IFCT 2017 reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 100.0,
+        "piece_label": "1 medium guava (~100g)",
+        "nutrients": {
+            "calories": 68, "protein": 2.6, "carbs": 14.3, "fat": 1.0, "fibre": 5.4,
+            "vitamin_a": 31, "vitamin_b12": 0, "vitamin_c": 228.3, "vitamin_d": 0,
+            "vitamin_e": 0.73, "vitamin_k": 2.6, "calcium": 18, "iron": 0.26,
+            "magnesium": 22, "zinc": 0.23, "folate": 49, "potassium": 417,
+        },
+    },
+    {
+        "name": "Orange (Santra)",
+        "aliases": "santra, orange, citrus",
+        "category": "Fruits",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 131.0,
+        "piece_label": "1 medium orange (~131g)",
+        "nutrients": {
+            "calories": 47, "protein": 0.9, "carbs": 11.8, "fat": 0.1, "fibre": 2.4,
+            "vitamin_a": 11, "vitamin_b12": 0, "vitamin_c": 53.2, "vitamin_d": 0,
+            "vitamin_e": 0.18, "vitamin_k": 0, "calcium": 40, "iron": 0.1,
+            "magnesium": 10, "zinc": 0.07, "folate": 30, "potassium": 181,
+        },
+    },
+    {
+        "name": "Carrot (Raw, Gajar)",
+        "aliases": "gajar, carrot",
+        "category": "Vegetables",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 61.0,
+        "piece_label": "1 medium carrot (~61g)",
+        "nutrients": {
+            "calories": 41, "protein": 0.9, "carbs": 9.6, "fat": 0.2, "fibre": 2.8,
+            "vitamin_a": 835, "vitamin_b12": 0, "vitamin_c": 5.9, "vitamin_d": 0,
+            "vitamin_e": 0.66, "vitamin_k": 13.2, "calcium": 33, "iron": 0.3,
+            "magnesium": 12, "zinc": 0.24, "folate": 19, "potassium": 320,
+        },
+    },
+    {
+        "name": "Sweet Potato (Boiled, Shakarkandi)",
+        "aliases": "shakarkandi, sweet potato",
+        "category": "Vegetables",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_piece": 130.0,
+        "piece_label": "1 medium sweet potato (~130g)",
+        "nutrients": {
+            "calories": 76, "protein": 1.4, "carbs": 17.7, "fat": 0.1, "fibre": 2.5,
+            "vitamin_a": 787, "vitamin_b12": 0, "vitamin_c": 12.8, "vitamin_d": 0,
+            "vitamin_e": 0.94, "vitamin_k": 2.1, "calcium": 27, "iron": 0.72,
+            "magnesium": 18, "zinc": 0.2, "folate": 6, "potassium": 230,
+        },
+    },
+    {
+        "name": "Whey Protein Powder (Unflavoured/Standard)",
+        "aliases": "whey, protein shake, scoop",
+        "category": "Supplements & Shakes",
+        "source": "Typical label estimate (check your brand label!)",
+        "data_status": "partial",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 30.0,
+        "piece_label": "1 scoop (~30g)",
+        "nutrients": {
+            "calories": 400, "protein": 78.0, "carbs": 10.0, "fat": 5.5, "fibre": 0,
+            "vitamin_a": None, "vitamin_b12": None, "vitamin_c": None, "vitamin_d": None,
+            "vitamin_e": None, "vitamin_k": None, "calcium": 450, "iron": None,
+            "magnesium": None, "zinc": None, "folate": None, "potassium": 500,
+        },
+    },
+    {
+        "name": "Ragi Roti / Finger Millet Flatbread",
+        "aliases": "ragi, nachni, finger millet",
+        "category": "Grains & Breads",
+        "source": "IFCT 2017 reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 50.0,
+        "piece_label": "1 medium ragi roti (~50g)",
+        "nutrients": {
+            "calories": 252, "protein": 5.6, "carbs": 51.0, "fat": 2.8, "fibre": 8.0,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": None, "vitamin_k": None, "calcium": 240, "iron": 2.9,
+            "magnesium": 95, "zinc": 1.6, "folate": 26, "potassium": 310,
+        },
+    },
+    {
+        "name": "Coconut Water (Fresh)",
+        "aliases": "nariyal pani, tender coconut water",
+        "category": "Beverages",
+        "source": "USDA FoodData Central reference",
+        "data_status": "reference",
+        "default_serving_unit": "ml",
+        "grams_per_ml": 1.0,
+        "grams_per_bowl": 250.0,
+        "bowl_label": "1 glass/tender coconut (~250 ml)",
+        "nutrients": {
+            "calories": 19, "protein": 0.7, "carbs": 3.7, "fat": 0.2, "fibre": 1.1,
+            "vitamin_a": 0, "vitamin_b12": 0, "vitamin_c": 2.4, "vitamin_d": 0,
+            "vitamin_e": 0, "vitamin_k": 0, "calcium": 24, "iron": 0.29,
+            "magnesium": 25, "zinc": 0.1, "folate": 3, "potassium": 250,
+        },
+    },
+    {
+        "name": "Ghee (Clarified Butter)",
+        "aliases": "desi ghee, clarified butter",
+        "category": "Fats & Oils",
+        "source": "IFCT 2017 / USDA reference",
+        "data_status": "reference",
+        "default_serving_unit": "grams",
+        "grams_per_piece": 5.0,
+        "piece_label": "1 tsp (~5g)",
+        "nutrients": {
+            "calories": 900, "protein": 0, "carbs": 0, "fat": 99.5, "fibre": 0,
+            "vitamin_a": 840, "vitamin_b12": 0, "vitamin_c": 0, "vitamin_d": 0,
+            "vitamin_e": 2.8, "vitamin_k": 8.6, "calcium": 0, "iron": 0,
+            "magnesium": 0, "zinc": 0, "folate": 0, "potassium": 0,
+        },
+    },
+    {
+        "name": "Masoor Dal (Cooked Red Lentil)",
+        "aliases": "red dal, pink dal, masoor",
+        "category": "Pulses & Legumes",
+        "source": "IFCT 2017 home-cooked reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "bowls",
+        "grams_per_bowl": 200.0,
+        "bowl_label": "1 bowl (~200g)",
+        "nutrients": {
+            "calories": 116, "protein": 8.4, "carbs": 18.0, "fat": 1.2, "fibre": 5.0,
+            "vitamin_a": 5, "vitamin_b12": 0, "vitamin_c": 1.5, "vitamin_d": 0,
+            "vitamin_e": 0.2, "vitamin_k": 3.0, "calcium": 19, "iron": 2.7,
+            "magnesium": 31, "zinc": 1.0, "folate": 100, "potassium": 290,
+        },
+    },
+    {
+        "name": "Besan Chilla (Chickpea Flour Pancake)",
+        "aliases": "besan cheela, gram flour pancake",
+        "category": "Breakfast & South Indian",
+        "source": "Home-cooked Indian reference estimate",
+        "data_status": "estimated",
+        "default_serving_unit": "pieces",
+        "grams_per_piece": 90.0,
+        "piece_label": "1 medium chilla (~90g)",
+        "nutrients": {
+            "calories": 185, "protein": 9.0, "carbs": 23.0, "fat": 6.2, "fibre": 4.5,
+            "vitamin_a": 25, "vitamin_b12": 0, "vitamin_c": 4.5, "vitamin_d": 0,
+            "vitamin_e": 0.9, "vitamin_k": None, "calcium": 28, "iron": 2.5,
+            "magnesium": 60, "zinc": 1.2, "folate": 95, "potassium": 320,
+        },
+    },
+]
+
+EXERCISES_SEED = [
+    {"name": "Push-ups", "category": "bodyweight", "muscle_group": "Chest / Triceps / Shoulders", "environment": "home", "equipment": "Bodyweight", "instructions": "Keep core braced, lower chest near floor with elbows ~45°, press back up."},
+    {"name": "Bodyweight Squats", "category": "bodyweight", "muscle_group": "Legs / Glutes", "environment": "home", "equipment": "Bodyweight", "instructions": "Feet shoulder-width apart, sit hips back and down keeping chest upright."},
+    {"name": "Pull-ups", "category": "bodyweight", "muscle_group": "Back / Biceps", "environment": "both", "equipment": "Pull-up bar", "instructions": "Full dead hang to chin over bar; avoid swinging."},
+    {"name": "Plank", "category": "core", "muscle_group": "Core", "environment": "both", "equipment": "Bodyweight", "instructions": "Hold neutral spine on forearms, squeeze glutes and abs."},
+    {"name": "Dumbbell Bench Press", "category": "strength", "muscle_group": "Chest / Triceps", "environment": "gym", "equipment": "Dumbbells & Bench", "instructions": "Control descent to chest level, press evenly upward."},
+    {"name": "Dumbbell Shoulder Press", "category": "strength", "muscle_group": "Shoulders / Triceps", "environment": "both", "equipment": "Dumbbells", "instructions": "Press overhead without arching lower back."},
+    {"name": "Dumbbell Bicep Curls", "category": "strength", "muscle_group": "Biceps", "environment": "both", "equipment": "Dumbbells", "instructions": "Keep elbows pinned to sides, curl smoothly with controlled lowering."},
+    {"name": "Dumbbell Goblet Squat", "category": "strength", "muscle_group": "Legs / Glutes / Core", "environment": "both", "equipment": "Dumbbell", "instructions": "Hold one dumbbell at chest height, squat deep with upright torso."},
+    {"name": "Dumbbell Rows", "category": "strength", "muscle_group": "Back / Biceps", "environment": "both", "equipment": "Dumbbells", "instructions": "Hinge torso, pull elbow toward hip, squeeze shoulder blade."},
+    {"name": "Romanian Deadlift (Dumbbell)", "category": "strength", "muscle_group": "Hamstrings / Glutes / Back", "environment": "both", "equipment": "Dumbbells", "instructions": "Hinge at hips with slight knee bend, keep spine neutral."},
+    {"name": "Barbell Bench Press", "category": "strength", "muscle_group": "Chest / Triceps", "environment": "gym", "equipment": "Barbell & Bench", "instructions": "Lower bar to mid-chest with control, drive feet into floor."},
+    {"name": "Barbell Back Squat", "category": "strength", "muscle_group": "Legs / Glutes", "environment": "gym", "equipment": "Barbell & Rack", "instructions": "Brace core, descend with control below parallel if mobile, drive up."},
+    {"name": "Lat Pulldown", "category": "strength", "muscle_group": "Back / Biceps", "environment": "gym", "equipment": "Cable Machine", "instructions": "Pull bar to upper chest leading with elbows."},
+    {"name": "Lunges", "category": "bodyweight", "muscle_group": "Legs / Glutes", "environment": "home", "equipment": "Bodyweight / Dumbbells", "instructions": "Step forward, drop back knee softly, push back through front heel."},
+    {"name": "Running", "category": "cardio", "muscle_group": "Cardiovascular / Legs", "environment": "both", "equipment": "Running shoes", "instructions": "Log duration in minutes and distance in km."},
+    {"name": "Brisk Walking", "category": "cardio", "muscle_group": "Cardiovascular / Recovery", "environment": "both", "equipment": "Walking shoes", "instructions": "Consistent brisk pace, great for daily steps and recovery."},
+]
+
+DEFAULT_HABITS = [
+    {"slug": "workout", "name": "Workout consistency", "description": "Complete your planned gym, home, or cardio session.", "category": "fitness", "color": "#10b981", "is_sensitive": False},
+    {"slug": "healthy_eating", "name": "Healthy eating", "description": "Eat balanced, protein-conscious home meals and log your food.", "category": "nutrition", "color": "#34d399", "is_sensitive": False},
+    {"slug": "water", "name": "Drinking water", "description": "Meet your daily personalized hydration target.", "category": "hydration", "color": "#06b6d4", "is_sensitive": False},
+    {"slug": "sleep", "name": "Sleep routine", "description": "Wind down on time and aim for consistent quality sleep.", "category": "recovery", "color": "#6366f1", "is_sensitive": False},
+    {"slug": "study", "name": "Daily study", "description": "Focused deep-work or learning session without distractions.", "category": "discipline", "color": "#f59e0b", "is_sensitive": False},
+    {"slug": "porn_free", "name": "Pornography-free day", "description": "A supportive daily reset counter — progress matters more than perfection.", "category": "discipline", "color": "#14b8a6", "is_sensitive": True},
+    {"slug": "screen_time", "name": "Screen-time control", "description": "Keep recreational phone/social media usage within your chosen limit.", "category": "discipline", "color": "#8b5cf6", "is_sensitive": False},
+    {"slug": "personal_dev", "name": "Personal development", "description": "Reading, journaling, grooming, or skill building.", "category": "growth", "color": "#22c55e", "is_sensitive": False},
+]
+
+DEFAULT_REMINDERS = [
+    {"reminder_type": "morning_hydration", "title": "Morning Hydration", "message": "Start your day with a glass of water (250–500 ml).", "time_hhmm": "07:15"},
+    {"reminder_type": "breakfast", "title": "Breakfast & Protein", "message": "Fuel up and log your breakfast in MyBody AI.", "time_hhmm": "08:30"},
+    {"reminder_type": "lunch", "title": "Balanced Lunch", "message": "Time for dal, sabzi, roti/rice, and protein. Remember to log it!", "time_hhmm": "13:15"},
+    {"reminder_type": "evening_workout", "title": "Evening Workout", "message": "Show up for today's training session — consistency builds transformation.", "time_hhmm": "17:30"},
+    {"reminder_type": "post_workout", "title": "Post-Workout Nutrition", "message": "Rehydrate and have a protein-rich recovery meal or snack.", "time_hhmm": "19:00"},
+    {"reminder_type": "dinner", "title": "Dinner Check-in", "message": "Have a balanced dinner based on your remaining nutrition targets.", "time_hhmm": "20:30"},
+    {"reminder_type": "habits", "title": "Daily Habit Check-in", "message": "Review and tick off today's habits before wrapping up.", "time_hhmm": "21:45"},
+    {"reminder_type": "sleep", "title": "Wind Down for Sleep", "message": "Put screens away and prepare for consistent, restful sleep.", "time_hhmm": "22:30"},
+]
+
+
+def seed_global_data(db: Session) -> None:
+    """Seed reference Indian foods and exercises idempotently."""
+    existing_foods = {f.name.lower() for f in db.query(Food.name).filter(Food.is_custom.is_(False)).all()}
+    for item in INDIAN_FOOD_SEED:
+        if item["name"].lower() in existing_foods:
+            continue
+        food = Food(
+            name=item["name"],
+            aliases=item.get("aliases"),
+            category=item["category"],
+            cuisine="Indian",
+            is_custom=False,
+            is_demo_seed=True,
+            source=item["source"],
+            data_status=item["data_status"],
+            default_serving_unit=item["default_serving_unit"],
+            grams_per_piece=item.get("grams_per_piece"),
+            grams_per_bowl=item.get("grams_per_bowl"),
+            grams_per_ml=item.get("grams_per_ml", 1.0),
+            piece_label=item.get("piece_label"),
+            bowl_label=item.get("bowl_label"),
+        )
+        db.add(food)
+        db.flush()
+        for key in NUTRIENT_ORDER:
+            amt = item["nutrients"].get(key)
+            db.add(
+                FoodNutrient(
+                    food_id=food.id,
+                    nutrient_key=key,
+                    amount_per_100g=float(amt) if amt is not None else None,
+                    unit=NUTRIENT_META[key]["unit"],
+                    is_estimated=item["data_status"] in ("estimated", "partial"),
+                    source=item["source"] if amt is not None else "Missing / not verified",
+                )
+            )
+
+    existing_exercises = {e.name.lower() for e in db.query(Exercise.name).all()}
+    for ex in EXERCISES_SEED:
+        if ex["name"].lower() in existing_exercises:
+            continue
+        db.add(Exercise(**ex))
+
+    db.commit()
+
+
+def seed_user_defaults(db: Session, user_id: int) -> None:
+    """Create default habits and reminders for a newly registered user."""
+    if db.query(Habit).filter(Habit.user_id == user_id).count() == 0:
+        for h in DEFAULT_HABITS:
+            db.add(Habit(user_id=user_id, **h))
+
+    if db.query(Reminder).filter(Reminder.user_id == user_id).count() == 0:
+        for r in DEFAULT_REMINDERS:
+            db.add(
+                Reminder(
+                    user_id=user_id,
+                    reminder_type=r["reminder_type"],
+                    title=r["title"],
+                    message=r["message"],
+                    time_hhmm=r["time_hhmm"],
+                    days_of_week="0,1,2,3,4,5,6",
+                    enabled=True,
+                )
+            )
+    db.commit()
