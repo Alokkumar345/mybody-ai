@@ -49,6 +49,13 @@ def test_health(client):
     assert r.json()["status"] == "ok"
 
 
+def test_root(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert r.json()["docs"] == "/docs"
+    assert r.json()["health"] == "/api/health"
+
+
 def test_auth_and_profile_calculations(client):
     headers = _register_and_headers(client, "user_profile@example.com")
 

@@ -56,6 +56,15 @@ def health_check():
     return {"status": "ok", "app": "MyBody AI", "version": "1.0.0"}
 
 
+@app.get("/")
+def root():
+    return {
+        "message": "MyBody AI API is running",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
+
+
 app.include_router(auth.router, prefix="/api")
 app.include_router(profile.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
