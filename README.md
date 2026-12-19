@@ -1,5 +1,7 @@
 # MyBody AI — 365-Day Personal Health & Body Transformation App
 
+**Live app:** https://mybody-ai21.onrender.com
+
 **MyBody AI** is a full-stack personal health, nutrition, fitness, sleep, habit, and physique transformation web application built with **React + TypeScript + Tailwind CSS + Recharts** on the frontend and **Python + FastAPI + SQLAlchemy + Pydantic** on the backend.
 
 It uses **SQLite** for local development and is designed with PostgreSQL-compatible SQLAlchemy models for production deployment.
