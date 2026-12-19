@@ -1,6 +1,6 @@
 export const API_BASE =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-  (import.meta.env.PROD ? 'https://mybody-ai1.onrender.com/api' : 'http://localhost:8000/api');
+  (import.meta.env.PROD ? 'https://mybody-ai2-tfmr.onrender.com/api' : 'http://localhost:8000/api');
 
 const TOKEN_KEY = 'mybody_ai_token';
 
