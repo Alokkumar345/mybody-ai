@@ -342,7 +342,7 @@ export function ProfilePage() {
             />
           </div>
 
-          {error && <p className="text-xs text-rose-500">{error}</p>}
+          {error && <p className="whitespace-pre-line text-xs text-rose-500">{error}</p>}
           {message && <p className="text-xs text-emerald-500">{message}</p>}
 
           <div className="flex justify-end">

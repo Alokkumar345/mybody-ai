@@ -24,6 +24,35 @@ export class ApiError extends Error {
   }
 }
 
+function formatErrorDetail(detail: unknown, status: number): string {
+  if (typeof detail === 'string') return detail;
+
+  if (Array.isArray(detail)) {
+    const messages = detail.map((item) => {
+      if (!item || typeof item !== 'object') return String(item);
+
+      const error = item as { loc?: unknown; msg?: unknown };
+      if (typeof error.msg !== 'string') return JSON.stringify(item);
+
+      const location = Array.isArray(error.loc)
+        ? error.loc.filter((part) => part !== 'body').join('.')
+        : '';
+      return location ? `${location}: ${error.msg}` : error.msg;
+    });
+
+    if (messages.length) return messages.join('\n');
+  }
+
+  if (detail && typeof detail === 'object') {
+    const error = detail as { message?: unknown; msg?: unknown };
+    if (typeof error.message === 'string') return error.message;
+    if (typeof error.msg === 'string') return error.msg;
+    return JSON.stringify(detail);
+  }
+
+  return `Request failed (${status})`;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
@@ -57,10 +86,9 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    const detail =
-      data && typeof data === 'object' && 'detail' in data
-        ? String((data as { detail: unknown }).detail)
-        : `Request failed (${res.status})`;
+    const detail = data && typeof data === 'object' && 'detail' in data
+      ? formatErrorDetail((data as { detail: unknown }).detail, res.status)
+      : `Request failed (${res.status})`;
     throw new ApiError(detail, res.status);
   }
 
