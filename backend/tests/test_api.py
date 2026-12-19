@@ -342,3 +342,16 @@ def test_debug_regression_fixes(client):
     assert ai.status_code == 200
     assert "Day" in ai.json()["content"]
 
+    # 7. Malformed non-numeric JWT sub returns 401 (not 500)
+    from jose import jwt
+    from app.config import Settings, get_settings
+    s = get_settings()
+    bad_tok = jwt.encode({"sub": "not-an-int"}, s.SECRET_KEY, algorithm=s.ALGORITHM)
+    r_bad = client.get("/api/auth/me", headers={"Authorization": f"Bearer {bad_tok}"})
+    assert r_bad.status_code == 401
+
+    # 8. CORS origins strip trailing slashes cleanly
+    cfg = Settings(CORS_ORIGINS="https://mybody-ai.vercel.app/, http://localhost:5173/ ")
+    assert cfg.cors_origins_list == ["https://mybody-ai.vercel.app", "http://localhost:5173"]
+
+

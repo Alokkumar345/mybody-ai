@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from typing import Dict, List, Tuple
 
 import httpx
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from .calculations import (
     NUTRIENT_META,
@@ -70,10 +70,11 @@ def build_user_context(db: Session, user: User) -> Dict:
     calc = calculate_bmr_tdee(age, gender, height_cm, weight_kg, activity, fitness_goal, diet)
     bmi, bmi_cat, _ = calculate_bmi(height_cm, weight_kg)
 
-    cal_target = (goal.daily_calories if goal and goal.daily_calories else None) or calc["target_calories"]
-    pro_target = (goal.daily_protein_g if goal and goal.daily_protein_g else None) or calc["protein_g"]
-    carb_target = (goal.daily_carbs_g if goal and goal.daily_carbs_g else None) or calc["carbs_g"]
-    fat_target = (goal.daily_fat_g if goal and goal.daily_fat_g else None) or calc["fat_g"]
+    is_custom_cal = bool(goal and goal.is_custom_calories)
+    cal_target = (goal.daily_calories if is_custom_cal and goal.daily_calories else None) or calc["target_calories"]
+    pro_target = (goal.daily_protein_g if is_custom_cal and goal.daily_protein_g else None) or calc["protein_g"]
+    carb_target = (goal.daily_carbs_g if is_custom_cal and goal.daily_carbs_g else None) or calc["carbs_g"]
+    fat_target = (goal.daily_fat_g if is_custom_cal and goal.daily_fat_g else None) or calc["fat_g"]
     fibre_target = goal.daily_fibre_g if goal else calc["fibre_g"]
     water_target = goal.daily_water_ml if goal else 3000.0
     sleep_target = goal.daily_sleep_hours if goal else 8.0
@@ -82,13 +83,18 @@ def build_user_context(db: Session, user: User) -> Dict:
         age, gender, diet, cal_target, pro_target, carb_target, fat_target, fibre_target
     )
 
-    # Today's food logs
-    today_food_logs = db.query(FoodLog).filter(FoodLog.user_id == user.id, FoodLog.log_date == today).all()
+    # Today's food logs (eager-loaded to avoid N+1 queries)
+    today_food_logs = (
+        db.query(FoodLog)
+        .options(joinedload(FoodLog.food).joinedload(Food.nutrients))
+        .filter(FoodLog.user_id == user.id, FoodLog.log_date == today)
+        .all()
+    )
     totals = {k: 0.0 for k in NUTRIENT_ORDER}
     missing_nutrients = set()
     food_names_today: List[str] = []
     for log in today_food_logs:
-        food = db.query(Food).filter(Food.id == log.food_id).first()
+        food = log.food
         if not food:
             continue
         food_names_today.append(f"{food.name} ({log.quantity:g} {log.serving_unit}, {log.meal_type})")
